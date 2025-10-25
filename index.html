@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Image Grid + Actions Modal (Bootstrap 5)</title>
+
+    <!-- Bootstrap 5 -->
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <!-- Optional nicer look: remove this line if you want pure-Bootstrap baseline -->
+    <link href="enhanced.css" rel="stylesheet" />
+
+    <style>
+      /* Baseline styles that keep behavior correct (not just cosmetics) */
+      .gallery-grid .tile {
+        position: relative;
+        cursor: pointer;
+        overflow: hidden;
+        border-radius: 0.75rem;
+        background: #0b0f14;
+        outline: none;
+      }
+      .gallery-grid img {
+        width: 100%;
+        height: 220px;
+        object-fit: cover;
+        transition: transform 0.3s ease;
+        display: block;
+      }
+      .gallery-grid .tile:focus-visible {
+        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.5);
+      }
+      .gallery-grid .tile:hover img {
+        transform: scale(1.03);
+      }
+
+      /* Ordered overlay */
+
+      .ordered-tag {
+        position: absolute;
+        top: 0.5rem;
+        right: 0.5rem;
+        z-index: 2; /* <— makes sure it sits over the image */
+        padding: 0.35rem 0.55rem;
+        font-size: 0.75rem;
+        border-radius: 0.5rem;
+        background: rgba(16, 185, 129, 0.9);
+        color: #05140d;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        display: none; /* shown only when tile has .ordered */
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+        backdrop-filter: blur(4px); /* subtle glass effect */
+      }
+
+      /* Show chip when ordered */
+      .tile.ordered .ordered-tag {
+        display: inline-flex;
+      }
+
+      /* Optional: soft dimming overlay on ordered tiles for extra clarity */
+      .tile.ordered::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1; /* behind the chip, above the image */
+        background: linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0.1),
+          rgba(0, 0, 0, 0.25)
+        );
+        pointer-events: none;
+      }
+
+      /* Slight image treatment when ordered */
+      .tile.ordered img {
+        filter: saturate(0.88) brightness(0.95);
+      }
+
+      /* Modal image sizing */
+      .modal-photo {
+        max-height: 72vh;
+        width: 100%;
+        object-fit: contain;
+      }
+
+      /* Toast area */
+      .toast-container {
+        z-index: 1080;
+      } /* above modals backdrop */
+
+      /* Empty state */
+      .empty-state {
+        border: 1px dashed rgba(255, 255, 255, 0.15);
+        border-radius: 1rem;
+        padding: 3rem 1rem;
+      }
+    </style>
+  </head>
+  <body class="bg-body-tertiary">
+    <main class="container py-4 py-lg-5">
+      <header class="d-flex align-items-center justify-content-between mb-4">
+        <h1 class="h4 m-0 fw-semibold">My Library</h1>
+        <button
+          id="addMock"
+          class="btn btn-outline-primary btn-sm"
+          type="button"
+        >
+          Add sample image
+        </button>
+      </header>
+
+      <!-- Image Grid -->
+      <section
+        id="grid"
+        class="gallery-grid row g-3 g-lg-4"
+        aria-label="Image gallery"
+      >
+        <!-- tiles injected by JS or hard-coded below -->
+      </section>
+
+      <!-- Empty state (autotoggle) -->
+      <div
+        id="empty"
+        class="empty-state text-center text-body-secondary mt-4"
+        hidden
+      >
+        <div class="mb-2 fw-semibold">No images</div>
+        <div class="small">Add or upload images to get started.</div>
+      </div>
+    </main>
+
+    <!-- Photo Actions Modal -->
+    <div
+      class="modal fade"
+      id="photoModal"
+      tabindex="-1"
+      aria-labelledby="photoModalLabel"
+      aria-hidden="true"
+      data-bs-backdrop="static"
+    >
+      <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div
+          class="modal-content"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="photoModalLabel"
+        >
+          <div class="modal-header">
+            <h2 class="modal-title fs-5" id="photoModalLabel">Photo Actions</h2>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Close"
+              id="closeModal"
+            ></button>
+          </div>
+          <div class="modal-body">
+            <img
+              id="modalImg"
+              class="modal-photo img-fluid rounded"
+              src=""
+              alt="Selected image preview"
+            />
+          </div>
+          <div class="modal-footer gap-2 flex-wrap">
+            <button id="btnOrder" type="button" class="btn btn-primary">
+              Order a Print
+            </button>
+            <button
+              id="btnEdit"
+              type="button"
+              class="btn btn-outline-secondary"
+            >
+              Edit
+            </button>
+            <button id="btnDelete" type="button" class="btn btn-outline-danger">
+              Delete
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete Confirm Modal -->
+    <div
+      class="modal fade"
+      id="confirmDelete"
+      tabindex="-1"
+      aria-labelledby="confirmDeleteLabel"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog modal-dialog-centered">
+        <div
+          class="modal-content"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirmDeleteLabel"
+        >
+          <div class="modal-header">
+            <h2 class="modal-title fs-5" id="confirmDeleteLabel">
+              Delete photo?
+            </h2>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Close"
+              id="closeConfirm"
+            ></button>
+          </div>
+          <div class="modal-body">This action cannot be undone.</div>
+          <div class="modal-footer">
+            <button
+              id="cancelDelete"
+              type="button"
+              class="btn btn-secondary"
+              data-bs-dismiss="modal"
+            >
+              Cancel
+            </button>
+            <button id="confirmDeleteBtn" type="button" class="btn btn-danger">
+              Delete
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toasts (top-right) -->
+    <div
+      class="toast-container position-fixed top-0 end-0 p-3"
+      id="toasts"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+      // --- Sample data; in real life, render from server ---
+      const sampleImages = [
+        "https://images.unsplash.com/photo-1549880338-65ddcdfd017b?q=80&w=1400&auto=format&fit=crop",
+        "https://images.unsplash.com/photo-1517816743773-6e0fd518b4a6?q=80&w=1400&auto=format&fit=crop",
+        // "https://images.unsplash.com/photo-1520975922033-0f2a0d115b35?q=80&w=1400&auto=format&fit=crop",
+        "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?q=80&w=1400&auto=format&fit=crop",
+        "https://images.unsplash.com/photo-1470770903676-69b98201ea1c?q=80&w=1400&auto=format&fit=crop",
+        "https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?q=80&w=1400&auto=format&fit=crop",
+      ];
+
+      const grid = document.getElementById("grid");
+      const empty = document.getElementById("empty");
+      const toastZone = document.getElementById("toasts");
+
+      // Inject initial grid
+      let uidCounter = 1;
+      function addTile(src) {
+        const col = document.createElement("div");
+        col.className = "col-6 col-md-4 col-lg-3";
+        col.innerHTML = `
+      <button class="tile w-100 border-0 p-0" data-id="img-${uidCounter++}" data-src="${src}" aria-label="Open image actions">
+        <span class="ordered-tag">Ordered</span>
+        <img src="${src}" alt="">
+      </button>`;
+        grid.appendChild(col);
+      }
+      sampleImages.forEach(addTile);
+      updateEmptyState();
+
+      // --- Modals
+      const photoModalEl = document.getElementById("photoModal");
+      const photoModal = new bootstrap.Modal(photoModalEl);
+      const confirmModalEl = document.getElementById("confirmDelete");
+      const confirmModal = new bootstrap.Modal(confirmModalEl);
+
+      let currentTrigger = null; // the <button.tile> that opened the modal
+      let currentId = null; // data-id
+      let currentSrc = null;
+
+      grid.addEventListener("click", (e) => {
+        const tile = e.target.closest(".tile");
+        if (!tile) return;
+
+        currentTrigger = tile;
+        currentId = tile.dataset.id;
+        currentSrc = tile.dataset.src;
+
+        document.getElementById("modalImg").src = currentSrc;
+        photoModal.show();
+      });
+
+      // Focus the primary action for quick keyboard flow
+      photoModalEl.addEventListener("shown.bs.modal", () => {
+        document.getElementById("btnOrder").focus();
+      });
+
+      photoModalEl.addEventListener("hidden.bs.modal", () => {
+        // Return focus to the opener tile for accessibility
+        if (currentTrigger) currentTrigger.focus();
+      });
+
+      // --- Actions
+      document.getElementById("btnOrder").addEventListener("click", () => {
+        if (!currentTrigger) return;
+
+        // Add the subtle overlay tag on the grid tile
+        currentTrigger.classList.add("ordered");
+
+        // Optional: prevent duplicate toasts if already ordered
+        const firstTime = !currentTrigger.dataset.ordered;
+        currentTrigger.dataset.ordered = "true";
+
+        // Close the photo modal (focus will return to the tile)
+        photoModal.hide();
+
+        // Toast feedback
+        makeToast(
+          "Order placed",
+          firstTime
+            ? "Your print order has been queued."
+            : "This photo is already marked as ordered."
+        );
+      });
+
+      document.getElementById("btnEdit").addEventListener("click", () => {
+        // Simulate redirect/callback
+        makeToast("Edit", "Opening the editor...");
+        // location.href = `/edit/${encodeURIComponent(currentId)}`; // <-- your URL
+      });
+
+      document.getElementById("btnDelete").addEventListener("click", () => {
+        confirmModal.show();
+        // focus handled by Bootstrap; keep it simple
+      });
+
+      document
+        .getElementById("confirmDeleteBtn")
+        .addEventListener("click", () => {
+          if (!currentTrigger) return;
+          const col = currentTrigger.closest(".col-6, .col-md-4, .col-lg-3");
+          col?.remove();
+          confirmModal.hide();
+          photoModal.hide();
+          makeToast("Deleted", "The image has been removed.");
+          updateEmptyState();
+        });
+
+      // Add one more sample image (for demo)
+      document.getElementById("addMock").addEventListener("click", () => {
+        const pick =
+          sampleImages[Math.floor(Math.random() * sampleImages.length)];
+        addTile(pick + "&rand=" + Math.random().toString(36).slice(2));
+        updateEmptyState();
+        makeToast("Added", "A new sample image was added.");
+      });
+
+      function updateEmptyState() {
+        const any = grid.querySelector(".tile");
+        empty.hidden = !!any;
+      }
+
+      // --- Bootstrap Toast helper
+      function makeToast(title, msg) {
+        const id = "t" + Math.random().toString(36).slice(2);
+        const wrapper = document.createElement("div");
+        wrapper.innerHTML = `
+      <div id="${id}" class="toast align-items-center text-bg-dark border-0 shadow"
+           role="status" aria-live="polite" aria-atomic="true">
+        <div class="d-flex">
+          <div class="toast-body">
+            <div class="fw-semibold">${escapeHtml(title)}</div>
+            <div class="small text-body-secondary mt-1">${escapeHtml(msg)}</div>
+          </div>
+          <button type="button" class="btn-close btn-close-white me-2 m-auto"
+                  data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+      </div>`;
+        const toastEl = wrapper.firstElementChild;
+        toastZone.appendChild(toastEl);
+        const toast = new bootstrap.Toast(toastEl, { delay: 2600 });
+        toast.show();
+        toastEl.addEventListener("hidden.bs.toast", () => toastEl.remove());
+      }
+
+      function escapeHtml(s) {
+        return s.replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#039;",
+            }[c])
+        );
+      }
+    </script>
+  </body>
+</html>
